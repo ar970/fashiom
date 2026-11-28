@@ -250,12 +250,14 @@ export default function FitStudio() {
         const inFrame = !!points && upperBodyVisible(points);
         if (inFrame && points) {
           const pts: Point[] = points;
+          // One garment at a time so shirts never overlap; the only exception is a
+          // jacket over a dress (the skirt shows below the jacket).
           const layers = liveRef.current;
-          layers.forEach((g, i) => {
+          const outer = layers[layers.length - 1];
+          const toDraw = layers.length > 1 && layers[0].kind === "dress" ? [layers[0], outer] : outer ? [outer] : [];
+          toDraw.forEach((g) => {
             const img = garmentImage(g);
-            // Inner layers a touch slimmer so the outer jacket hides them at the sides.
-            const layerFit = i < layers.length - 1 ? fitRef.current * 0.93 : fitRef.current;
-            if (img) renderer.render(ctx, video, vw, vh, pts, g, img, layerFit);
+            if (img) renderer.render(ctx, video, vw, vh, pts, g, img, fitRef.current);
           });
         }
         if (inFrame !== lastInFrame) {

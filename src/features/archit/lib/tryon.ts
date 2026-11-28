@@ -156,6 +156,34 @@ export class TryOnRenderer {
     this.emptyMasks = 0;
   }
 
+  /** Is screen point (x, y) inside the body outline? */
+  private inBody(x: number, y: number, frameW: number, frameH: number): boolean {
+    const img = this.maskImage;
+    if (!img) return false;
+    const mx = Math.round((x * img.width) / frameW), my = Math.round((y * img.height) / frameH);
+    if (mx < 0 || my < 0 || mx >= img.width || my >= img.height) return false;
+    return img.data[(my * img.width + mx) * 4 + 3] > 127;
+  }
+
+  /** Width (screen px) of the body outline along row y, scanning out from x but never past lo/hi. */
+  private span(x: number, y: number, lo: number, hi: number, frameW: number, frameH: number): number {
+    if (!this.hasMask || !this.inBody(x, y, frameW, frameH)) return 0;
+    const step = Math.max(1, frameW / (this.maskImage?.width || frameW));
+    let l = x, r = x;
+    while (l - step > lo && this.inBody(l - step, y, frameW, frameH)) l -= step;
+    while (r + step < hi && this.inBody(r + step, y, frameW, frameH)) r += step;
+    return r - l;
+  }
+
+  /** Distance (screen px) from (x, y) straight up to the top edge of the body outline. */
+  private rise(x: number, y: number, maxUp: number, frameW: number, frameH: number): number {
+    if (!this.hasMask || !this.inBody(x, y, frameW, frameH)) return 0;
+    const step = Math.max(1, frameH / (this.maskImage?.height || frameH));
+    let d = 0;
+    while (d + step < maxUp && this.inBody(x, y - d - step, frameW, frameH)) d += step;
+    return d;
+  }
+
   private size(w: number, h: number) {
     for (const c of [this.layer, this.shade]) {
       if (c.width !== w) c.width = w;
@@ -197,11 +225,38 @@ export class TryOnRenderer {
     const theta = ang(u);
     const hipsOk = hpL.visibility > 0.5 && hpR.visibility > 0.5;
     const torsoLen = hipsOk ? dist(mid(shL, shR), mid(hpL, hpR)) : S * 1.4;
+    const isDress = g.kind === "dress";
+
+    // Measure the person's real outline (torso only, arms excluded) so a top covers
+    // their own clothes edge to edge; the outline clip then gives it their exact shape.
+    let chestSpan = 0, hipSpan = 0;
+    let lift = SHOULDER_LIFT * S * WIDTH_FACTOR;
+    if (!isDress && this.hasMask) {
+      // x of an arm (shoulder -> elbow -> wrist) at screen row y, if the arm crosses it.
+      const armX = (sh: Point, el: Point, wr: Point, y: number): number | null => {
+        const seg = (a: Point, b: Point) => (a.visibility > 0.5 && b.visibility > 0.5 && (y - a.y) * (y - b.y) <= 0 && a.y !== b.y ? a.x + ((b.x - a.x) * (y - a.y)) / (b.y - a.y) : null);
+        return seg(sh, el) ?? seg(el, wr);
+      };
+      const rowSpan = (c: V) => {
+        const al = armX(shL, elL, wrL, c.y), ar = armX(shR, elR, wrR, c.y);
+        const lo = al !== null ? al + S * 0.12 : c.x - S;
+        const hi = ar !== null ? ar - S * 0.12 : c.x + S;
+        return this.span(c.x, c.y, Math.max(lo, c.x - S), Math.min(hi, c.x + S), w, h);
+      };
+      chestSpan = rowSpan(add(mid(shL, shR), mul(n, torsoLen * 0.3)));
+      if (hipsOk) hipSpan = rowSpan(add(mid(hpL, hpR), mul(n, -torsoLen * 0.05)));
+      // Top of the shoulders: scan up from points a little inside each shoulder joint.
+      const pL = add(shL, mul(u, S * 0.2)), pR = add(shR, mul(u, -S * 0.2));
+      const up = Math.min(this.rise(pL.x, pL.y, S * 0.35, w, h), this.rise(pR.x, pR.y, S * 0.35, w, h));
+      if (up > 0) lift = clamp(up * 0.9, S * 0.03, S * 0.22);
+    }
+
     // When someone stands at an angle their shoulders look narrow: never size the
     // garment smaller than the torso suggests (the body outline trims any excess).
-    const seamW = Math.max(S * WIDTH_FACTOR, torsoLen * 0.66) * fit * (g.fitWidth ?? 1);
+    const bodyW = chestSpan > S * 0.6 ? Math.min(chestSpan * 1.06, S * 1.45) : 0;
+    const seamW = Math.max(S * WIDTH_FACTOR, torsoLen * 0.66, bodyW) * fit * (g.fitWidth ?? 1);
     const k = seamW / (sR.x - sL.x);
-    const C = add(mid(shL, shR), mul(n, -SHOULDER_LIFT * seamW));
+    const C = add(mid(shL, shR), mul(n, -(isDress ? SHOULDER_LIFT * seamW : lift)));
     const TL = add(C, mul(u, -seamW / 2));
     const TR = add(C, mul(u, seamW / 2));
 
@@ -211,14 +266,15 @@ export class TryOnRenderer {
     const naturalHemW = (hR.x - hL.x) * k;
     let hemW = naturalHemW;
     if (hipsOk) {
-      const hipFit = dist(hpL, hpR) * HIP_FACTOR;
-      hemW = Math.min(naturalHemW * 1.25, Math.max(naturalHemW * 0.85, hipFit * fit));
+      const hipBody = hipSpan > S * 0.5 ? Math.min(hipSpan * 1.05, S * 1.5) : 0;
+      const hipFit = Math.max(dist(hpL, hpR) * HIP_FACTOR, hipBody) * fit;
+      hemW = Math.min(naturalHemW * 1.35, Math.max(naturalHemW * 0.85, hipFit));
     }
     const hemScale = hemW / naturalHemW;
     // Tops should at least reach just past the hips; long items keep their length.
     const naturalLen = (hL.y - sy * H) * k;
     // Tops always end just below the hips (oversized: a little longer); dresses keep their length.
-    const lengthPx = g.kind === "dress" ? Math.min(Math.max(naturalLen, torsoLen), torsoLen * 3) : torsoLen * (fit > 1 ? 1.16 : 1.08);
+    const lengthPx = isDress ? Math.min(Math.max(naturalLen, torsoLen), torsoLen * 3) : torsoLen * (fit > 1 ? 1.22 : 1.14);
     const hemOffset = ((hL.x + hR.x) / 2 - sMid.x) * k * hemScale;
     const hemC = add(add(C, mul(down, lengthPx)), mul(rightDir, hemOffset));
     const BL = add(hemC, mul(rightDir, -hemW / 2));

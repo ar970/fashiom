@@ -2,7 +2,7 @@
 // Images: pngimg.com, licensed CC BY-NC 4.0 (free for non-commercial use with credit).
 import type { BodyShape } from "../lib/body";
 
-export type GarmentKind = "tee" | "sweater" | "hoodie" | "shirt" | "jacket" | "dress";
+export type GarmentKind = "tee" | "polo" | "sweater" | "hoodie" | "shirt" | "jacket" | "dress";
 /** Who a piece or look is styled for. Unisex pieces leave this out. */
 export type Style = "men" | "women" | "all";
 
@@ -28,6 +28,7 @@ export interface Garment {
 
 const DEFAULT_SHOULDERS: Record<GarmentKind, [number, number, number]> = {
   tee: [0.22, 0.78, 0.08],
+  polo: [0.22, 0.78, 0.08],
   sweater: [0.22, 0.78, 0.14],
   hoodie: [0.22, 0.78, 0.15],
   shirt: [0.22, 0.78, 0.1],
@@ -69,6 +70,24 @@ const items: Item[] = [
   { id: "shirt-8106", file: "shirt-8106", name: "Grey Plaid Overshirt", kind: "shirt", price: 1699, for: "men", suits: ["oval", "rectangle", "inverted-triangle"], why: "A muted overshirt layers over anything and keeps lines long." },
   { id: "jacket-8056", file: "jacket-8056", name: "Retro Track Jacket", kind: "jacket", price: 2499, suits: ["inverted-triangle", "rectangle", "triangle"], why: "Blokecore staple: the zip line and stripes add sporty structure." },
   { id: "jacket-8051", file: "jacket-8051", name: "Neon 90s Windbreaker", kind: "jacket", price: 2299, suits: ["triangle", "rectangle"], why: "A loud, roomy shell pulls the eye up and adds volume on top." },
+  { id: "tee-5448", file: "tee-5448", name: "Heather Grey Tee", kind: "tee", price: 599, suits: ["rectangle", "oval", "inverted-triangle"], why: "A soft grey tee is the easiest base layer there is." },
+  { id: "tee-8166", file: "tee-8166", name: "Cream Boxy Tee", kind: "tee", price: 649, suits: ["rectangle", "triangle", "inverted-triangle"], why: "A warm off-white tee looks cleaner than stark white under layers." },
+  { id: "tee-8148", file: "tee-8148", name: "Kelly Green Tee", kind: "tee", price: 649, suits: ["triangle", "rectangle"], why: "A punchy green pulls the eye up and balances the hips." },
+  { id: "polo-8158", file: "polo-8158", name: "Retro Tipped Polo", kind: "polo", price: 1299, for: "men", suits: ["rectangle", "triangle", "inverted-triangle"], why: "Tipped collar and cuffs: 70s tennis energy that sharpens the shoulders." },
+  { id: "polo-8143", file: "polo-8143", name: "Black Knit Polo", kind: "polo", price: 1199, for: "men", suits: ["oval", "inverted-triangle", "rectangle"], why: "A black polo is smart, slimming and goes under anything." },
+  { id: "polo-8155", file: "polo-8155", name: "Cream Fitted Polo", kind: "polo", price: 1199, for: "women", suits: ["rectangle", "inverted-triangle", "oval"], why: "A fitted cream polo is the old-money basic of the season." },
+  { id: "polo-8154", file: "polo-8154", name: "Lime Tennis Polo", kind: "polo", price: 1199, for: "women", suits: ["triangle", "rectangle"], why: "A bright fitted polo draws the eye up: pure tennis-core." },
+  { id: "sweater-28", file: "sweater-28", name: "Fair Isle Grandpa Cardigan", kind: "sweater", price: 2799, suits: ["rectangle", "oval", "triangle"], why: "An old-school zip cardigan worn open adds texture and a long line." },
+  { id: "sweater-72", file: "sweater-72", name: "Oatmeal Fair Isle Knit", kind: "sweater", price: 2499, suits: ["triangle", "rectangle"], why: "A patterned yoke adds presence up top to balance the hips." },
+  { id: "sweater-42", file: "sweater-42", name: "Grey Crewneck Sweatshirt", kind: "sweater", price: 1399, suits: ["rectangle", "oval", "inverted-triangle"], why: "The classic grey crew: relaxed, clean, layers under everything." },
+  { id: "hoodie-17", file: "hoodie-17", name: "Slime Green Hoodie", kind: "hoodie", price: 1699, suits: ["triangle", "rectangle"], why: "A loud acid-green hoodie is instant Gen Z and lifts the eye up." },
+  { id: "hoodie-32", file: "hoodie-32", name: "Purple Haze Hoodie", kind: "hoodie", price: 1699, suits: ["rectangle", "triangle", "oval"], why: "A rich purple hoodie is bold but still easy to wear." },
+  { id: "jacket-lj17", file: "jacket-lj17", name: "Slime Cropped Moto", kind: "jacket", price: 4499, for: "women", suits: ["triangle", "rectangle", "inverted-triangle"], why: "A cropped acid-green biker defines the waist and turns heads." },
+  { id: "jacket-lj35", file: "jacket-lj35", name: "Tan Café Racer", kind: "jacket", price: 5299, for: "men", suits: ["rectangle", "triangle", "inverted-triangle"], why: "A 70s café racer in tan leather adds shape without bulk." },
+  { id: "jacket-lj21", file: "jacket-lj21", shoulders: [0.18, 0.82, 0.15], name: "Shearling Aviator", kind: "jacket", price: 6499, for: "men", suits: ["triangle", "rectangle"], why: "A shearling collar broadens the shoulders: very main character." },
+  { id: "jacket-rc3", file: "jacket-rc3", shoulders: [0.2, 0.8, 0.17], name: "Fisherman Rain Jacket", kind: "jacket", price: 2999, suits: ["triangle", "rectangle", "oval"], why: "A yellow fisherman shell is peak gorpcore and pops on camera." },
+  { id: "jacket-8055", file: "jacket-8055", shoulders: [0.18, 0.82, 0.2], name: "Colour-Block Puffer", kind: "jacket", price: 4299, suits: ["triangle", "rectangle"], why: "Colour-blocking adds volume and interest up top." },
+  { id: "jacket-8047", file: "jacket-8047", shoulders: [0.21, 0.79, 0.12], name: "Grey Harrington", kind: "jacket", price: 3299, for: "men", suits: ["inverted-triangle", "rectangle", "oval"], why: "A 60s mod Harrington keeps a clean, straight shoulder line." },
   { id: "dress-6", file: "dress-6", shoulders: [0.14, 0.86, 0.06], name: "Red Polka Skater Dress", kind: "dress", price: 2299, for: "women", hemWidth: 1.8, hemAt: 1, suits: ["inverted-triangle", "rectangle"], why: "The flared skirt adds volume below to balance the shoulders." },
   { id: "dress-3", file: "dress-3", shoulders: [0.22, 0.78, 0.07], name: "Navy Heart Print Dress", kind: "dress", price: 2499, for: "women", hemWidth: 1.9, hemAt: 1.05, suits: ["inverted-triangle", "rectangle"], why: "A cinched waist and full skirt create an hourglass line." },
   { id: "dress-87", file: "dress-87", shoulders: [0.27, 0.73, 0.02], name: "Cobalt Lace Dress", kind: "dress", price: 2799, for: "women", fitWidth: 0.74, hemWidth: 1.6, hemAt: 0.95, suits: ["rectangle", "inverted-triangle"], why: "A defined waist adds curves to a straight frame." },
@@ -76,6 +95,9 @@ const items: Item[] = [
   { id: "dress-49", file: "dress-49", shoulders: [0.4, 0.88, 0.02], name: "Black Slip Mini Dress", kind: "dress", price: 1999, for: "women", fitWidth: 0.72, hemWidth: 1.3, hemAt: 0.6, suits: ["rectangle", "oval", "inverted-triangle"], why: "A sleek black mini: one clean column of colour that lengthens." },
   { id: "dress-75", file: "dress-75", shoulders: [0.36, 0.64, 0.03], name: "Little Black Skater Dress", kind: "dress", price: 2199, for: "women", fitWidth: 0.7, hemWidth: 1.9, hemAt: 0.6, suits: ["inverted-triangle", "rectangle"], why: "A halter top and flared skirt balance broader shoulders." },
   { id: "dress-63", file: "dress-63", shoulders: [0.14, 0.86, 0.06], name: "Red Tee Dress", kind: "dress", price: 1899, for: "women", hemWidth: 1.5, hemAt: 0.75, suits: ["rectangle", "triangle", "oval"], why: "An easy cap-sleeve dress with a soft waist: day to night." },
+  { id: "dress-80", file: "dress-80", shoulders: [0.2, 0.8, 0.05], name: "Tiger Print Mini", kind: "dress", price: 2299, for: "women", hemWidth: 1.25, hemAt: 0.55, suits: ["rectangle", "inverted-triangle", "triangle"], why: "Animal print is back: a fitted tiger mini is pure confidence." },
+  { id: "dress-81", file: "dress-81", shoulders: [0.26, 0.62, 0.03], name: "Black Lace Skater Dress", kind: "dress", price: 2899, for: "women", fitWidth: 0.74, hemWidth: 1.8, hemAt: 0.95, suits: ["inverted-triangle", "rectangle"], why: "A lace bodice and full skirt balance broader shoulders." },
+  { id: "dress-85", file: "dress-85", shoulders: [0.24, 0.76, 0.03], name: "Sunshine Pleated Dress", kind: "dress", price: 2499, for: "women", fitWidth: 0.85, hemWidth: 1.5, hemAt: 0.8, suits: ["triangle", "rectangle", "oval"], why: "Soft pleats skim the body; the bright yellow lifts everything." },
 ];
 
 export const catalog: Garment[] = items.map(({ file, shoulders, ...rest }) => ({
