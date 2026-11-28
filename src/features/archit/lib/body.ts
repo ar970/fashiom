@@ -1,5 +1,6 @@
 // Turns pose landmarks + typed height/weight into body measurements, shape and size.
 import type { Size } from "@/shared/types";
+import type { Style } from "../data/catalog";
 import { LM, dist, mid, type Point } from "./pose";
 
 // ---- Calibration constants (tweak these if estimates look off when you test) ----
@@ -64,21 +65,27 @@ const median = (xs: number[]) => {
   return s[Math.floor(s.length / 2)];
 };
 
-function sizeFor(shoulderCm: number | undefined, bmi: number, heightCm: number): Size {
+// Size charts differ: women's sizes run smaller for the same measurements.
+const SHOULDER_CUTS: Record<Style, number[]> = { women: [36, 38.5, 41, 44], men: [42, 44.5, 47, 50], all: [39, 42, 45, 48] };
+const HEIGHT_CUTS: Record<Style, number[]> = { women: [152, 160, 168, 176], men: [163, 170, 178, 187], all: [158, 168, 178, 190] };
+// Shoulder-to-hip ratio cut-offs for [inverted triangle, rectangle]; below = triangle.
+const SHAPE_CUTS: Record<Style, [number, number]> = { women: [1.18, 0.98], men: [1.4, 1.15], all: [1.3, 1.05] };
+
+const bucket = (v: number, cuts: number[]) => {
+  const i = cuts.findIndex((c) => v < c);
+  return i < 0 ? cuts.length : i;
+};
+
+function sizeFor(shoulderCm: number | undefined, bmi: number, heightCm: number, style: Style): Size {
   // Base size from shoulders if scanned, else from height.
-  let idx: number;
-  if (shoulderCm !== undefined) {
-    idx = shoulderCm < 39 ? 0 : shoulderCm < 42 ? 1 : shoulderCm < 45 ? 2 : shoulderCm < 48 ? 3 : 4;
-  } else {
-    idx = heightCm < 158 ? 0 : heightCm < 168 ? 1 : heightCm < 178 ? 2 : heightCm < 190 ? 3 : 4;
-  }
+  let idx = shoulderCm !== undefined ? bucket(shoulderCm, SHOULDER_CUTS[style]) : bucket(heightCm, HEIGHT_CUTS[style]);
   if (bmi >= 31) idx += 2;
   else if (bmi >= 27) idx += 1;
   else if (bmi < 18.5) idx -= 1;
   return SIZES[Math.max(0, Math.min(SIZES.length - 1, idx))];
 }
 
-export function buildProfile(heightCm: number, weightKg: number, samples: ScanSample[]): BodyProfile {
+export function buildProfile(heightCm: number, weightKg: number, samples: ScanSample[], style: Style = "all"): BodyProfile {
   const bmi = Math.round((weightKg / (heightCm / 100) ** 2) * 10) / 10;
 
   if (samples.length === 0) {
@@ -89,7 +96,7 @@ export function buildProfile(heightCm: number, weightKg: number, samples: ScanSa
       scanned: false,
       shape: bmi >= 30 ? "oval" : "rectangle",
       proportion: "balanced",
-      size: sizeFor(undefined, bmi, heightCm),
+      size: sizeFor(undefined, bmi, heightCm, style),
     };
   }
 
@@ -100,7 +107,8 @@ export function buildProfile(heightCm: number, weightKg: number, samples: ScanSa
   const legToTorso = median(samples.map((s) => s.legPx / s.torsoPx));
 
   const ratio = shoulderCm / hipCm;
-  let shape: BodyShape = ratio >= 1.3 ? "inverted-triangle" : ratio >= 1.05 ? "rectangle" : "triangle";
+  const [invCut, rectCut] = SHAPE_CUTS[style];
+  let shape: BodyShape = ratio >= invCut ? "inverted-triangle" : ratio >= rectCut ? "rectangle" : "triangle";
   if (bmi >= 30) shape = "oval";
 
   const proportion: Proportion = legToTorso >= 1.7 ? "long-legs" : legToTorso <= 1.4 ? "long-torso" : "balanced";
@@ -114,7 +122,7 @@ export function buildProfile(heightCm: number, weightKg: number, samples: ScanSa
     hipCm,
     shape,
     proportion,
-    size: sizeFor(shoulderCm, bmi, heightCm),
+    size: sizeFor(shoulderCm, bmi, heightCm, style),
   };
 }
 

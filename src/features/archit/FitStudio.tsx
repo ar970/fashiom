@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Bricolage_Grotesque, Instrument_Serif } from "next/font/google";
 import type { PoseLandmarker } from "@mediapipe/tasks-vision";
-import { catalog, IMAGE_CREDIT, type Garment } from "./data/catalog";
+import { catalog, IMAGE_CREDIT, type Garment, type Style } from "./data/catalog";
 import { lookPrice, looks, pieceById, rankLooks, type Look } from "./data/looks";
 import {
   buildProfile,
@@ -59,6 +59,8 @@ export default function FitStudio() {
   const [step, setStep] = useState<Step>("details");
   const [height, setHeight] = useState("175");
   const [weight, setWeight] = useState("70");
+  const [style, setStyle] = useState<Style>("all");
+  const [stylePicked, setStylePicked] = useState(false);
   const [profile, setProfile] = useState<BodyProfile | null>(null);
   const [lookId, setLookId] = useState<string>(looks[0].id);
   const [scanStatus, setScanStatus] = useState<ScanStatus>("loading");
@@ -77,23 +79,33 @@ export default function FitStudio() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const samplesRef = useRef<ScanSample[]>([]);
-  const garmentRef = useRef<Garment>(catalog[0]);
+  const liveRef = useRef<Garment[]>([]);
   const stepRef = useRef<Step>(step);
-  const detailsRef = useRef({ h: 175, w: 70 });
+  const detailsRef = useRef<{ h: number; w: number; style: Style }>({ h: 175, w: 70, style: "all" });
   const rendererRef = useRef<TryOnRenderer | null>(null);
 
   stepRef.current = step;
   const look = looks.find((l) => l.id === lookId) ?? looks[0];
-  const garment = catalog.find((g) => g.id === look.live) ?? catalog[0];
-  garmentRef.current = garment;
+  // Pieces drawn live in the mirror, innermost first (e.g. hoodie, then jacket).
+  liveRef.current = look.live.map((id) => catalog.find((g) => g.id === id)).filter((g): g is Garment => !!g);
 
   const h = Number(height);
   const w = Number(weight);
   const detailsValid = h >= 120 && h <= 230 && w >= 30 && w <= 250;
+  const canStart = detailsValid && stylePicked;
 
-  const ranked = useMemo(() => rankLooks(profile?.shape), [profile]);
+  const ranked = useMemo(() => rankLooks(profile?.shape, style), [profile, style]);
   const orderedLooks = useMemo(() => [...ranked.best, ...ranked.more], [ranked]);
-  const isBest = (l: Look) => ranked.best.includes(l);
+  useEffect(() => {
+    if (orderedLooks.length && !orderedLooks.some((l) => l.id === lookId)) setLookId(orderedLooks[0].id);
+  }, [orderedLooks, lookId]);
+
+  // Switching menswear/womenswear re-runs sizing and body type with that size chart.
+  const changeStyle = (next: Style) => {
+    setStyle(next);
+    detailsRef.current = { ...detailsRef.current, style: next };
+    if (profile) setProfile(buildProfile(profile.heightCm, profile.weightKg, profile.scanned ? samplesRef.current : [], next));
+  };
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -145,9 +157,9 @@ export default function FitStudio() {
   );
 
   const finishScan = useCallback((samples: ScanSample[]) => {
-    const p = buildProfile(detailsRef.current.h, detailsRef.current.w, samples);
+    const p = buildProfile(detailsRef.current.h, detailsRef.current.w, samples, detailsRef.current.style);
     setProfile(p);
-    const best = rankLooks(p.shape).best[0];
+    const best = rankLooks(p.shape, detailsRef.current.style).best[0];
     if (best) setLookId(best.id);
     setStep("results");
   }, []);
@@ -236,8 +248,16 @@ export default function FitStudio() {
             .catch(() => {});
         }
         const inFrame = !!points && upperBodyVisible(points);
-        const img = garmentImage(garmentRef.current);
-        if (inFrame && points && img) renderer.render(ctx, video, vw, vh, points, garmentRef.current, img, fitRef.current);
+        if (inFrame && points) {
+          const pts: Point[] = points;
+          const layers = liveRef.current;
+          layers.forEach((g, i) => {
+            const img = garmentImage(g);
+            // Inner layers a touch slimmer so the outer jacket hides them at the sides.
+            const layerFit = i < layers.length - 1 ? fitRef.current * 0.93 : fitRef.current;
+            if (img) renderer.render(ctx, video, vw, vh, pts, g, img, layerFit);
+          });
+        }
         if (inFrame !== lastInFrame) {
           lastInFrame = inFrame;
           setBodyInFrame(inFrame);
@@ -272,14 +292,14 @@ export default function FitStudio() {
   }, [step, cycleLook]);
 
   const startScan = () => {
-    detailsRef.current = { h, w };
+    detailsRef.current = { h, w, style };
     samplesRef.current = [];
     setProgress(0);
     setScanStatus("loading");
     setStep("scan");
   };
   const skipScan = () => {
-    detailsRef.current = { h, w };
+    detailsRef.current = { h, w, style };
     finishScan([]);
   };
   const tryLook = (id: string) => {
@@ -342,7 +362,7 @@ export default function FitStudio() {
             </h1>
             <p className="mt-8 max-w-md text-lg leading-relaxed text-[var(--muted)]">
               Wrong fit is the #1 reason clothes get sent back. We scan your body, style complete Gen Z looks for
-              your shape (baggy, oversized, layered), and let you see them on you, live.
+              your shape and your style, and let you see them on you, live.
             </p>
           </section>
 
@@ -350,12 +370,22 @@ export default function FitStudio() {
             className="rounded-[36px] border border-[var(--line)] bg-[var(--ink-2)] p-8 md:p-10"
             onSubmit={(e) => {
               e.preventDefault();
-              if (detailsValid) startScan();
+              if (canStart) startScan();
             }}
           >
             <h2 className={`${serif.className} text-4xl italic`}>Let&apos;s get your fit.</h2>
             <p className="mt-2 text-sm text-[var(--muted)]">Your height is the ruler the camera measures you with.</p>
-            <label className="mt-8 block">
+            <div className="mt-7">
+              <span className="text-xs font-bold uppercase tracking-[0.2em] text-[var(--muted)]">First, are you…</span>
+              <StylePicker
+                value={stylePicked ? style : null}
+                onChange={(v) => {
+                  setStyle(v);
+                  setStylePicked(true);
+                }}
+              />
+            </div>
+            <label className="mt-7 block">
               <span className="flex justify-between text-xs font-bold uppercase tracking-[0.2em] text-[var(--muted)]">
                 Height · cm <span className="normal-case tracking-normal">{h > 0 ? `≈ ${cmToFeet(h)}` : ""}</span>
               </span>
@@ -366,15 +396,16 @@ export default function FitStudio() {
               <input type="number" inputMode="numeric" value={weight} onChange={(e) => setWeight(e.target.value)} className={`${s.input} font-extrabold`} />
             </label>
             {!detailsValid && <p className="mt-4 text-sm text-[var(--pink)]">Height 120–230 cm, weight 30–250 kg.</p>}
+            {detailsValid && !stylePicked && <p className="mt-4 text-sm text-[var(--muted)]">Pick Female or Male above so we style looks for you.</p>}
             <button
               type="submit"
-              disabled={!detailsValid}
+              disabled={!canStart}
               className="group mt-10 flex w-full items-center justify-between rounded-full bg-[var(--acid)] py-2 pl-8 pr-2 text-lg font-extrabold text-black transition hover:brightness-110 disabled:opacity-40"
             >
               Scan my body
               <span className="grid h-12 w-12 place-items-center rounded-full bg-black text-[var(--acid)] transition group-hover:translate-x-1">→</span>
             </button>
-            <button type="button" disabled={!detailsValid} onClick={skipScan} className="mt-4 w-full text-sm text-[var(--muted)] hover:text-[var(--cream)] disabled:opacity-40">
+            <button type="button" disabled={!canStart} onClick={skipScan} className="mt-4 w-full text-sm text-[var(--muted)] hover:text-[var(--cream)] disabled:opacity-40">
               No room to stand back? Skip the scan
             </button>
           </form>
@@ -410,12 +441,17 @@ export default function FitStudio() {
 
       {step === "results" && profile && (
         <main className={`${s.fadeUp} mx-auto grid max-w-[1400px] gap-10 px-5 pb-20 md:px-10 lg:grid-cols-[340px_1fr]`}>
-          <FitId profile={profile} onRescan={() => setStep("details")} />
+          <FitId profile={profile} style={style} onRescan={() => setStep("details")} />
           <section>
             <h2 className="text-5xl font-extrabold leading-[0.95] tracking-[-0.03em] md:text-6xl">
               Looks for <span className={`${serif.className} font-normal italic text-[var(--acid)]`}>your</span> shape
             </h2>
-            <p className="mt-3 text-[var(--muted)]">Complete outfits picked for a {SHAPE_INFO[profile.shape].name.toLowerCase()} frame. Tap one to see it on you.</p>
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-4">
+              <p className="text-[var(--muted)]">Complete outfits picked for a {SHAPE_INFO[profile.shape].name.toLowerCase()} frame. Tap one to see it on you.</p>
+              <div className="w-full max-w-[380px]">
+                <StylePicker value={style} onChange={changeStyle} />
+              </div>
+            </div>
             <div className="mt-8 grid gap-6 sm:grid-cols-2">
               {ranked.best.map((l) => (
                 <LookCard key={l.id} look={l} size={profile.size} onTry={() => tryLook(l.id)} onAdd={() => addToCart(l.items)} featured />
@@ -507,6 +543,8 @@ export default function FitStudio() {
 
       {step === "swipe" && (
         <Swipe
+          style={style}
+          picker={<StylePicker value={style} onChange={changeStyle} />}
           cart={cart}
           passed={passed}
           serifClass={serif.className}
@@ -530,7 +568,27 @@ export default function FitStudio() {
   );
 }
 
-function FitId({ profile, onRescan }: { profile: BodyProfile; onRescan: () => void }) {
+const STYLE_LABEL: Record<Style, string> = { women: "Female", men: "Male", all: "All" };
+
+function StylePicker({ value, onChange }: { value: Style | null; onChange: (s: Style) => void }) {
+  return (
+    <div className="mt-2 grid grid-cols-3 gap-1 rounded-full border border-[var(--line)] p-1">
+      {(["women", "men", "all"] as Style[]).map((st) => (
+        <button
+          key={st}
+          type="button"
+          onClick={() => onChange(st)}
+          aria-pressed={value === st}
+          className={`rounded-full py-2 text-sm font-bold transition ${value === st ? "bg-[var(--cream)] text-black" : "text-[var(--muted)] hover:text-[var(--cream)]"}`}
+        >
+          {STYLE_LABEL[st]}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function FitId({ profile, style, onRescan }: { profile: BodyProfile; style: Style; onRescan: () => void }) {
   const info = SHAPE_INFO[profile.shape];
   const stats: [string, string][] = [
     ["Height", `${profile.heightCm} cm`],
@@ -542,7 +600,7 @@ function FitId({ profile, onRescan }: { profile: BodyProfile; onRescan: () => vo
   if (profile.hipCm) stats.push(["Hips", `~${profile.hipCm} cm`]);
   return (
     <aside className="h-fit rounded-[36px] bg-[var(--cream)] p-7 text-[var(--ink)] lg:sticky lg:top-6">
-      <p className="text-xs font-bold uppercase tracking-[0.22em] opacity-60">Your body type</p>
+      <p className="text-xs font-bold uppercase tracking-[0.22em] opacity-60">Your body type · {STYLE_LABEL[style]}</p>
       <h2 className={`${serif.className} mt-1 text-6xl italic leading-[0.95]`}>{info.name}</h2>
       <p className="mt-3 leading-snug opacity-75">{info.summary}</p>
       <dl className="mt-6 grid grid-cols-2 border-t border-black/15">

@@ -22,7 +22,14 @@ const SHADING = 0.32;
 const MASK_GROW = 0.04;
 
 type V = { x: number; y: number };
-type Geo = { hem: [number, number, number]; l: [number, number] | null; r: [number, number] | null };
+type Geo = {
+  hem: [number, number, number];
+  l: [number, number] | null;
+  r: [number, number] | null;
+  /** Dresses: narrowest row of the bodice [x0, x1, y] and widest row of the skirt [x0, x1, y]. */
+  waist?: [number, number, number];
+  hemrow?: [number, number, number];
+};
 const GEO = fitData as unknown as Record<string, Geo>;
 
 function sampleMax(a: ArrayLike<number>) {
@@ -37,6 +44,7 @@ const mul = (a: V, k: number): V => ({ x: a.x * k, y: a.y * k });
 const len = (a: V) => Math.hypot(a.x, a.y);
 const norm = (a: V): V => mul(a, 1 / (len(a) || 1));
 const ang = (a: V) => Math.atan2(a.y, a.x);
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
 export function drawMirrored(ctx: CanvasRenderingContext2D, src: CanvasImageSource, w: number, h: number) {
   ctx.save();
@@ -45,8 +53,12 @@ export function drawMirrored(ctx: CanvasRenderingContext2D, src: CanvasImageSour
   ctx.restore();
 }
 
-/** Draws the source triangle (s0,s1,s2) of img onto the destination triangle (d0,d1,d2). */
-function drawTriangle(ctx: CanvasRenderingContext2D, img: CanvasImageSource, s: V[], d: V[]) {
+/**
+ * Draws the source triangle (s0,s1,s2) of img onto the destination triangle (d0,d1,d2).
+ * `clip` (optional) clips to a larger polygon instead, so a following triangle drawn on
+ * top leaves no see-through hairline along the shared edge.
+ */
+function drawTriangle(ctx: CanvasRenderingContext2D, img: CanvasImageSource, s: V[], d: V[], clip?: V[]) {
   const [s0, s1, s2] = s, [d0, d1, d2] = d;
   const den = (s1.x - s0.x) * (s2.y - s0.y) - (s2.x - s0.x) * (s1.y - s0.y);
   if (Math.abs(den) < 1e-6) return;
@@ -56,15 +68,17 @@ function drawTriangle(ctx: CanvasRenderingContext2D, img: CanvasImageSource, s: 
   const dd = ((d2.y - d0.y) * (s1.x - s0.x) - (d1.y - d0.y) * (s2.x - s0.x)) / den;
   const e = d0.x - a * s0.x - c * s0.y;
   const f = d0.y - b * s0.x - dd * s0.y;
-  // Grow the clip triangle slightly to hide hairline seams between triangles.
+  // Grow the clip slightly (away from the centre) so neighbouring pieces overlap.
   const cx = (d0.x + d1.x + d2.x) / 3, cy = (d0.y + d1.y + d2.y) / 3;
-  const grow = (p: V) => ({ x: p.x + Math.sign(p.x - cx) * 2, y: p.y + Math.sign(p.y - cy) * 2 });
-  const [g0, g1, g2] = [grow(d0), grow(d1), grow(d2)];
+  const grow = (p: V) => {
+    const dx = p.x - cx, dy = p.y - cy, l = Math.hypot(dx, dy) || 1;
+    return { x: p.x + (dx / l) * 3, y: p.y + (dy / l) * 3 };
+  };
+  const poly = clip ?? [grow(d0), grow(d1), grow(d2)];
   ctx.save();
   ctx.beginPath();
-  ctx.moveTo(g0.x, g0.y);
-  ctx.lineTo(g1.x, g1.y);
-  ctx.lineTo(g2.x, g2.y);
+  ctx.moveTo(poly[0].x, poly[0].y);
+  for (let i = 1; i < poly.length; i++) ctx.lineTo(poly[i].x, poly[i].y);
   ctx.closePath();
   ctx.clip();
   ctx.transform(a, b, c, dd, e, f);
@@ -185,7 +199,7 @@ export class TryOnRenderer {
     const torsoLen = hipsOk ? dist(mid(shL, shR), mid(hpL, hpR)) : S * 1.4;
     // When someone stands at an angle their shoulders look narrow: never size the
     // garment smaller than the torso suggests (the body outline trims any excess).
-    const seamW = Math.max(S * WIDTH_FACTOR, torsoLen * 0.66) * fit;
+    const seamW = Math.max(S * WIDTH_FACTOR, torsoLen * 0.66) * fit * (g.fitWidth ?? 1);
     const k = seamW / (sR.x - sL.x);
     const C = add(mid(shL, shR), mul(n, -SHOULDER_LIFT * seamW));
     const TL = add(C, mul(u, -seamW / 2));
@@ -272,13 +286,47 @@ export class TryOnRenderer {
     L.drawImage(img, 0, 0, W, sy * H + 1, 0, 0, W, sy * H + 1);
     L.restore();
 
-    // 3. Torso stretched between shoulders and hem (two textured triangles).
-    drawTriangle(L, img, [sL, sR, hR], [TL, TR, BR]);
-    drawTriangle(L, img, [sL, hR, hL], [TL, BR, BL]);
-    // Anything hanging below the hem line (e.g. long skirts) follows the hem.
-    if (hy < 0.999) {
+    // 3. Body of the garment.
+    if (g.kind === "dress" && geo.waist && geo.hemrow) {
+      // Dresses: three rows (shoulders, waist, hem) so the waist sits on the body's
+      // waist and the skirt flares from there, ending between the hips and knees.
+      const [wx0, wx1, wy] = geo.waist;
+      const [qx0, qx1] = geo.hemrow;
+      const kneesOk = p[LM.leftKnee].visibility > 0.5 && p[LM.rightKnee].visibility > 0.5;
+      const hipMid = hipsOk ? mid(hpL, hpR) : add(C, mul(down, torsoLen));
+      const kneeMid = kneesOk ? mid(p[LM.leftKnee], p[LM.rightKnee]) : add(hipMid, mul(down, torsoLen * 0.95));
+      const hemPt = add(hipMid, mul(sub(kneeMid, hipMid), g.hemAt ?? 1));
+      const waistPt = add(C, mul(down, torsoLen * 0.6));
+      const hipW = hipsOk ? dist(hpL, hpR) * HIP_FACTOR : S * 0.95;
+      const waistSrcW = (wx1 - wx0) * W;
+      const kWaist = clamp((S * 0.92 * fit) / waistSrcW, k * 0.6, k * 1.15);
+      const skirtSrcW = (qx1 - qx0) * W;
+      const skirtW = clamp(skirtSrcW * kWaist, hipW * 1.05 * fit, S * (g.hemWidth ?? 1.8) * fit);
+      const kHem = skirtW / skirtSrcW;
+      // Each row is centred on its own middle in the photo (some photos are off-centre).
+      const row = (ySrc: number, centre: V, cSrc: number, kk: number, dir: V) => ({
+        l: { s: { x: 0, y: ySrc }, d: add(centre, mul(dir, -cSrc * kk)) },
+        r: { s: { x: W, y: ySrc }, d: add(centre, mul(dir, (W - cSrc) * kk)) },
+      });
+      type Row = ReturnType<typeof row>;
+      const band = (a: Row, b: Row) => {
+        drawTriangle(L, img, [a.l.s, a.r.s, b.r.s], [a.l.d, a.r.d, b.r.d], [a.l.d, a.r.d, b.r.d, b.l.d]);
+        drawTriangle(L, img, [a.l.s, b.r.s, b.l.s], [a.l.d, b.r.d, b.l.d]);
+      };
+      const top = row(sy * H, C, sMid.x, k, u);
+      const waist = row(wy * H, waistPt, ((wx0 + wx1) / 2) * W, kWaist, rightDir);
+      const bottom = row(H, hemPt, ((qx0 + qx1) / 2) * W, kHem, rightDir);
+      band(top, waist);
+      band(waist, bottom);
+    } else {
+      // Tops: torso stretched between shoulders and hem (two textured triangles).
+      drawTriangle(L, img, [sL, sR, hR], [TL, TR, BR], [TL, TR, BR, BL]);
+      drawTriangle(L, img, [sL, hR, hL], [TL, BR, BL]);
+    }
+    // Anything hanging below the hem line follows the hem.
+    if (g.kind !== "dress" && hy < 0.999) {
       const tail = mul(down, (H - hy * H) * k * (lengthPx / naturalLen));
-      drawTriangle(L, img, [hL, hR, { x: hR.x, y: H }], [BL, BR, add(BR, tail)]);
+      drawTriangle(L, img, [hL, hR, { x: hR.x, y: H }], [BL, BR, add(BR, tail)], [BL, BR, add(BR, tail), add(BL, tail)]);
       drawTriangle(L, img, [hL, { x: hR.x, y: H }, { x: hL.x, y: H }], [BL, add(BR, tail), add(BL, tail)]);
     }
 

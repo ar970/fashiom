@@ -1,11 +1,14 @@
 "use client";
 // Tinder-style swipe for clothes: left = never show again, right = add to cart.
-import { useEffect, useRef, useState } from "react";
-import { pieceById, pieces, type Piece } from "./data/looks";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import type { Style } from "./data/catalog";
+import { pieceById, piecesFor, type Piece } from "./data/looks";
 
 const inr = (n: number) => `₹${n.toLocaleString("en-IN")}`;
 
 export default function Swipe({
+  style,
+  picker,
   cart,
   passed,
   onPass,
@@ -15,6 +18,8 @@ export default function Swipe({
   onCheckout,
   serifClass,
 }: {
+  style: Style;
+  picker: ReactNode;
   cart: string[];
   passed: string[];
   onPass: (id: string) => void;
@@ -24,7 +29,7 @@ export default function Swipe({
   onCheckout: () => void;
   serifClass: string;
 }) {
-  const deck = pieces.filter((p) => !passed.includes(p.id) && !cart.includes(p.id));
+  const deck = piecesFor(style).filter((p) => !passed.includes(p.id) && !cart.includes(p.id));
   const top = deck[0];
   const next = deck[1];
   const [dx, setDx] = useState(0);
@@ -62,6 +67,7 @@ export default function Swipe({
           Swipe your <span className={`${serifClass} font-normal italic text-[var(--acid)]`}>style</span>
         </h2>
         <p className="mt-2 self-start text-[var(--muted)]">Right to add to cart. Left and it&apos;s gone for good.</p>
+        <div className="mt-4 w-full max-w-[380px] self-start">{picker}</div>
 
         <div className="relative mt-8 h-[540px] w-full max-w-[400px]">
           {!top && (
