@@ -11,9 +11,9 @@ import { LM, dist, mid, type Point } from "./pose";
 
 // ---- Fit tuning ----
 /** Garment shoulder-seam width relative to the distance between shoulder landmarks. */
-const WIDTH_FACTOR = 1.0;
+const WIDTH_FACTOR = 1.08;
 /** How far above the shoulder joints the seams sit, in shoulder widths. */
-const SHOULDER_LIFT = 0.03;
+const SHOULDER_LIFT = 0.06;
 /** Real hip width relative to the hip landmarks, plus a little ease. */
 const HIP_FACTOR = 1.4;
 /** Strength of the camera's light and folds showing through the fabric (0..1). */
@@ -58,7 +58,7 @@ function drawTriangle(ctx: CanvasRenderingContext2D, img: CanvasImageSource, s: 
   const f = d0.y - b * s0.x - dd * s0.y;
   // Grow the clip triangle slightly to hide hairline seams between triangles.
   const cx = (d0.x + d1.x + d2.x) / 3, cy = (d0.y + d1.y + d2.y) / 3;
-  const grow = (p: V) => ({ x: p.x + Math.sign(p.x - cx) * 0.8, y: p.y + Math.sign(p.y - cy) * 0.8 });
+  const grow = (p: V) => ({ x: p.x + Math.sign(p.x - cx) * 2, y: p.y + Math.sign(p.y - cy) * 2 });
   const [g0, g1, g2] = [grow(d0), grow(d1), grow(d2)];
   ctx.save();
   ctx.beginPath();
@@ -153,7 +153,7 @@ export class TryOnRenderer {
    * Draws the garment onto `out`, which must already contain the mirrored camera frame.
    * `p` are landmarks in screen pixels. Returns false if it could not draw.
    */
-  render(out: CanvasRenderingContext2D, video: HTMLVideoElement, w: number, h: number, p: Point[], g: Garment, img: HTMLImageElement): boolean {
+  render(out: CanvasRenderingContext2D, video: HTMLVideoElement, w: number, h: number, p: Point[], g: Garment, img: HTMLImageElement, fit = 1): boolean {
     const geo = GEO[g.id];
     if (!geo) return false;
     this.size(w, h);
@@ -185,7 +185,7 @@ export class TryOnRenderer {
     const torsoLen = hipsOk ? dist(mid(shL, shR), mid(hpL, hpR)) : S * 1.4;
     // When someone stands at an angle their shoulders look narrow: never size the
     // garment smaller than the torso suggests (the body outline trims any excess).
-    const seamW = Math.max(S * WIDTH_FACTOR, torsoLen * 0.66);
+    const seamW = Math.max(S * WIDTH_FACTOR, torsoLen * 0.66) * fit;
     const k = seamW / (sR.x - sL.x);
     const C = add(mid(shL, shR), mul(n, -SHOULDER_LIFT * seamW));
     const TL = add(C, mul(u, -seamW / 2));
@@ -198,13 +198,13 @@ export class TryOnRenderer {
     let hemW = naturalHemW;
     if (hipsOk) {
       const hipFit = dist(hpL, hpR) * HIP_FACTOR;
-      hemW = Math.min(naturalHemW * 1.25, Math.max(naturalHemW * 0.85, hipFit));
+      hemW = Math.min(naturalHemW * 1.25, Math.max(naturalHemW * 0.85, hipFit * fit));
     }
     const hemScale = hemW / naturalHemW;
     // Tops should at least reach just past the hips; long items keep their length.
     const naturalLen = (hL.y - sy * H) * k;
-    const minLen = torsoLen * (g.kind === "dress" ? 1.0 : 1.0);
-    const lengthPx = Math.min(Math.max(naturalLen, minLen), torsoLen * (g.kind === "dress" ? 3 : 1.22));
+    // Tops always end just below the hips (oversized: a little longer); dresses keep their length.
+    const lengthPx = g.kind === "dress" ? Math.min(Math.max(naturalLen, torsoLen), torsoLen * 3) : torsoLen * (fit > 1 ? 1.16 : 1.08);
     const hemOffset = ((hL.x + hR.x) / 2 - sMid.x) * k * hemScale;
     const hemC = add(add(C, mul(down, lengthPx)), mul(rightDir, hemOffset));
     const BL = add(hemC, mul(rightDir, -hemW / 2));
@@ -223,16 +223,19 @@ export class TryOnRenderer {
       if (!cuff) return;
       const rest = sub({ x: cuff[0] * W, y: cuff[1] * H }, seamSrc);
       let target: V | null = null;
+      let ks = k;
       if (el.visibility > 0.5) {
         const short = len(rest) * k < upperArm * 0.6;
         const end = !short && wr.visibility > 0.5 ? wr : el;
         target = sub(end, sh);
+        // Long sleeves end at the wrist instead of hanging past the hand.
+        if (!short && wr.visibility > 0.5) ks = Math.min(k, (dist(sh, wr) * 1.02) / len(rest));
       }
       const phi = target ? ang(target) - ang(rest) : theta;
       L.save();
       L.translate(seamDst.x, seamDst.y);
       L.rotate(phi);
-      L.scale(k, k);
+      L.scale(ks, ks);
       L.translate(-seamSrc.x, -seamSrc.y);
       // Source region outside the torso on this side.
       L.beginPath();

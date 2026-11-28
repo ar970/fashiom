@@ -67,6 +67,9 @@ export default function FitStudio() {
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [flash, setFlash] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [fit, setFit] = useState<"slim" | "regular" | "oversized">("regular");
+  const fitRef = useRef(1);
+  fitRef.current = fit === "slim" ? 0.9 : fit === "oversized" ? 1.15 : 1;
   const [cart, setCart] = useStoredList("fashiom:cart");
   const [passed, setPassed] = useStoredList("fashiom:passed");
 
@@ -234,7 +237,7 @@ export default function FitStudio() {
         }
         const inFrame = !!points && upperBodyVisible(points);
         const img = garmentImage(garmentRef.current);
-        if (inFrame && points && img) renderer.render(ctx, video, vw, vh, points, garmentRef.current, img);
+        if (inFrame && points && img) renderer.render(ctx, video, vw, vh, points, garmentRef.current, img, fitRef.current);
         if (inFrame !== lastInFrame) {
           lastInFrame = inFrame;
           setBodyInFrame(inFrame);
@@ -298,8 +301,9 @@ export default function FitStudio() {
   return (
     <div className={`${s.root} ${ui.className}`}>
       <header className="mx-auto flex max-w-[1500px] items-center justify-between px-5 py-6 md:px-10">
-        <button onClick={() => setStep("details")} className={`${serif.className} text-4xl italic leading-none`}>
-          fashiom<span className="text-[var(--acid)]">.</span>
+        <button onClick={() => setStep("details")} aria-label="Enquiné home" className="shrink-0">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/archit/brand/enquine-logo.png" alt="Enquiné" className="h-14 w-auto md:h-16" />
         </button>
         <nav className="flex items-center gap-1 rounded-full border border-[var(--line)] p-1 text-sm font-bold">
           {(
@@ -337,8 +341,8 @@ export default function FitStudio() {
               Before you <span className={`${serif.className} font-normal italic`}>buy</span> it.
             </h1>
             <p className="mt-8 max-w-md text-lg leading-relaxed text-[var(--muted)]">
-              Wrong fit is the #1 reason clothes get sent back. We scan your body, style complete looks for your
-              shape, and let you see them on you, live.
+              Wrong fit is the #1 reason clothes get sent back. We scan your body, style complete Gen Z looks for
+              your shape (baggy, oversized, layered), and let you see them on you, live.
             </p>
           </section>
 
@@ -446,8 +450,18 @@ export default function FitStudio() {
             <button onClick={() => cycleLook(1)} aria-label="Next look" className="absolute right-4 top-1/2 grid h-14 w-14 -translate-y-1/2 place-items-center rounded-full bg-black/50 text-2xl backdrop-blur-md transition hover:bg-[var(--acid)] hover:text-black">
               →
             </button>
-            <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 to-transparent px-7 pb-6 pt-16">
-              <div className={`${serif.className} text-5xl italic leading-tight`}>{look.name}</div>
+            <div className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-4 bg-gradient-to-t from-black/80 to-transparent px-7 pb-6 pt-16">
+              <div>
+                <div className="text-xs font-bold uppercase tracking-[0.22em] text-[var(--acid)]">{look.vibe}</div>
+                <div className={`${serif.className} text-5xl italic leading-tight`}>{look.name}</div>
+              </div>
+              <div className="flex shrink-0 rounded-full bg-black/60 p-1 text-sm font-bold backdrop-blur-md">
+                {(["slim", "regular", "oversized"] as const).map((f) => (
+                  <button key={f} onClick={() => setFit(f)} className={`rounded-full px-3 py-1.5 capitalize transition ${fit === f ? "bg-[var(--acid)] text-black" : "text-[var(--cream)] hover:bg-white/10"}`}>
+                    {f}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
 
@@ -571,7 +585,8 @@ function LookCard({ look, size, onTry, onAdd, featured }: { look: Look; size: st
         </div>
       </button>
       <div className="flex flex-1 flex-col p-5">
-        <div className="flex items-baseline justify-between gap-3">
+        <div className="text-[11px] font-extrabold uppercase tracking-[0.22em] text-[var(--acid)]">{look.vibe}</div>
+        <div className="mt-1 flex items-baseline justify-between gap-3">
           <h3 className={`${serif.className} text-3xl italic leading-none`}>{look.name}</h3>
           <span className="shrink-0 font-bold">{inr(lookPrice(look))}</span>
         </div>

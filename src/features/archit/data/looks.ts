@@ -1,4 +1,6 @@
-// Complete outfits ("looks") built from the catalog, plus bottoms and shoes.
+// Complete Gen Z outfits ("looks") built from the catalog, plus bottoms and shoes.
+// Trend direction (2026): baggy/wide denim, XXL hoodies, open flannels over tees,
+// retro track jackets (blokecore), puffers (gorpcore), old-school knits, 90s shells.
 // Images: pngimg.com, licensed CC BY-NC 4.0.
 import type { BodyShape } from "../lib/body";
 import { catalog } from "./catalog";
@@ -21,11 +23,11 @@ const KIND_TYPE: Record<string, string> = {
 };
 
 const extras: Piece[] = [
+  { id: "jeans-5762", name: "Wide-Leg Baggy Jeans", image: "/archit/clothes/jeans-5762.webp", price: 2299, type: "Baggy jeans" },
+  { id: "jeans-5756", name: "Light Wash Baggy Jeans", image: "/archit/clothes/jeans-5756.webp", price: 2199, type: "Baggy jeans" },
+  { id: "jeans-5746", name: "Mid Wash Relaxed Jeans", image: "/archit/clothes/jeans-5746.webp", price: 1999, type: "Relaxed jeans" },
   { id: "jeans-5745", name: "Classic Straight Jeans", image: "/archit/clothes/jeans-5745.webp", price: 1999, type: "Jeans" },
-  { id: "jeans-5748", name: "Light Wash Jeans", image: "/archit/clothes/jeans-5748.webp", price: 1899, type: "Jeans" },
-  { id: "jeans-5752", name: "Dark Skinny Jeans", image: "/archit/clothes/jeans-5752.webp", price: 2199, type: "Jeans" },
   { id: "jeans-5765", name: "Raw Indigo Slim Jeans", image: "/archit/clothes/jeans-5765.webp", price: 2499, type: "Jeans" },
-  { id: "jeans-5746", name: "Mid Wash Relaxed Jeans", image: "/archit/clothes/jeans-5746.webp", price: 1999, type: "Jeans" },
   { id: "heels-7443", name: "Black Patent Heels", image: "/archit/clothes/heels-7443.webp", price: 2799, type: "Heels" },
   { id: "heels-7454", name: "Nude Pumps", image: "/archit/clothes/heels-7454.webp", price: 2599, type: "Heels" },
   { id: "heels-7444", name: "Cherry Red Heels", image: "/archit/clothes/heels-7444.webp", price: 2799, type: "Heels" },
@@ -41,6 +43,7 @@ export const pieceById = new Map(pieces.map((p) => [p.id, p]));
 export interface Look {
   id: string;
   name: string;
+  vibe: string; // short Gen Z tag
   /** The piece shown live in the mirror (the outermost top). */
   live: string;
   /** All pieces in the look, outermost first. */
@@ -50,18 +53,21 @@ export interface Look {
 }
 
 export const looks: Look[] = [
-  { id: "street", name: "Street Classic", live: "jacket-8025", items: ["jacket-8025", "tee-5427", "jeans-5765"], suits: ["rectangle", "triangle"], why: "A structured biker adds shape up top; slim dark denim keeps the line clean." },
-  { id: "smart", name: "Smart Casual", live: "sweater-43", items: ["sweater-43", "jeans-5752"], suits: ["inverted-triangle", "oval"], why: "The V-neck softens broad shoulders and dark denim balances the frame." },
-  { id: "utility", name: "Utility Layers", live: "jacket-8048", items: ["jacket-8048", "tee-5427", "jeans-5746"], suits: ["oval", "rectangle", "triangle"], why: "An open field jacket draws a long vertical line without adding bulk." },
-  { id: "mono", name: "All-Black Mono", live: "shirt-8117", items: ["shirt-8117", "jeans-5752"], suits: ["oval", "inverted-triangle", "rectangle"], why: "One dark colour head to toe reads sharp, long and lean." },
-  { id: "bomber", name: "Neutral Bomber", live: "jacket-8030", items: ["jacket-8030", "tee-5450", "jeans-5765"], suits: ["inverted-triangle", "rectangle", "oval"], why: "A straight bomber keeps shoulders in proportion; muted tones stay easy." },
-  { id: "campus", name: "Campus Cozy", live: "hoodie-45", items: ["hoodie-45", "jeans-5745"], suits: ["triangle", "rectangle"], why: "A bright, roomy hoodie adds volume up top to balance the hips." },
-  { id: "pop", name: "Colour Pop", live: "tee-5449", items: ["tee-5449", "jeans-5745"], suits: ["triangle", "rectangle"], why: "A bold top pulls the eye up; classic denim keeps it grounded." },
-  { id: "check", name: "Summer Check", live: "shirt-8079", items: ["shirt-8079", "jeans-5748"], suits: ["rectangle", "triangle"], why: "Checks add width up top; light denim keeps it fresh." },
-  { id: "brunch", name: "Sunday Brunch", live: "dress-6", items: ["dress-6", "heels-7444"], suits: ["inverted-triangle", "rectangle"], why: "The flared skirt adds volume below to balance your shoulders." },
-  { id: "date", name: "Date Night", live: "dress-87", items: ["dress-87", "heels-7443"], suits: ["rectangle", "inverted-triangle"], why: "A defined waist creates curves; black heels lengthen the leg." },
-  { id: "floral", name: "Garden Party", live: "dress-33", items: ["dress-33", "heels-7454"], suits: ["triangle", "rectangle"], why: "A sweetheart neckline draws the eye up; nude heels elongate." },
-  { id: "knit", name: "Nordic Knit", live: "sweater-7", items: ["sweater-7", "jeans-5765"], suits: ["triangle", "rectangle"], why: "A patterned chest adds presence up top; dark slim denim balances it." },
+  { id: "xxl", name: "The XXL Hoodie", vibe: "Oversized", live: "hoodie-19", items: ["hoodie-19", "jeans-5762"], suits: ["rectangle", "oval", "inverted-triangle"], why: "Gen Z's uniform: an oversized black hoodie over wide-leg baggy denim." },
+  { id: "grunge", name: "Skate Grunge", vibe: "90s skate", live: "shirt-8114", items: ["shirt-8114", "tee-5427", "jeans-5756"], suits: ["rectangle", "triangle", "oval"], why: "Open plaid flannel over a black tee with baggy light-wash jeans." },
+  { id: "bloke", name: "Blokecore", vibe: "Retro sport", live: "jacket-8056", items: ["jacket-8056", "tee-5427", "jeans-5746"], suits: ["inverted-triangle", "rectangle", "triangle"], why: "A retro track jacket with relaxed denim: terrace style, straight off TikTok." },
+  { id: "gorp", name: "Gorpcore", vibe: "Outdoor tech", live: "jacket-8031", items: ["jacket-8031", "hoodie-19", "jeans-5762"], suits: ["triangle", "rectangle"], why: "A puffer over a hoodie adds volume up top; wide jeans balance it." },
+  { id: "shell", name: "90s Windbreaker", vibe: "Throwback", live: "jacket-8051", items: ["jacket-8051", "tee-5427", "jeans-5756"], suits: ["triangle", "rectangle"], why: "A loud neon shell, a black tee and baggy denim: pure 90s energy." },
+  { id: "layers", name: "Plaid Over Hoodie", vibe: "Layered", live: "shirt-8106", items: ["shirt-8106", "hoodie-24", "jeans-5762"], suits: ["oval", "rectangle", "inverted-triangle"], why: "An overshirt over a hoodie is the layering move; long open lines flatter." },
+  { id: "y2k", name: "Y2K Raglan", vibe: "Y2K", live: "tee-5443", items: ["tee-5443", "jeans-5762"], suits: ["triangle", "rectangle"], why: "A contrast-sleeve baseball tee with wide-leg jeans, very 2000s." },
+  { id: "grandpa", name: "Grandpa Knit", vibe: "Old-school", live: "sweater-7", items: ["sweater-7", "jeans-5756"], suits: ["triangle", "rectangle"], why: "Old-school patterned knits are back; baggy denim keeps it young." },
+  { id: "moto", name: "Moto Grunge", vibe: "Edgy", live: "jacket-8025", items: ["jacket-8025", "hoodie-19", "jeans-5746"], suits: ["rectangle", "triangle"], why: "A leather biker over a hoodie: structure meets slouch." },
+  { id: "utility", name: "Utility Layers", vibe: "Streetwear", live: "jacket-8048", items: ["jacket-8048", "hoodie-16", "jeans-5762"], suits: ["oval", "rectangle", "inverted-triangle"], why: "A field jacket worn open over a hoodie draws a long vertical line." },
+  { id: "boxy", name: "Boxy Tee + Baggy", vibe: "Clean fit", live: "tee-5449", items: ["tee-5449", "jeans-5756"], suits: ["triangle", "rectangle"], why: "A bright boxy tee with baggy denim: simple, loud, easy." },
+  { id: "clean", name: "Clean Fit", vibe: "Minimal", live: "shirt-8117", items: ["shirt-8117", "jeans-5762"], suits: ["oval", "inverted-triangle", "rectangle"], why: "A black shirt worn loose with wide jeans: quiet but sharp." },
+  { id: "coquette", name: "Coquette Brunch", vibe: "Coquette", live: "dress-6", items: ["dress-6", "heels-7444"], suits: ["inverted-triangle", "rectangle"], why: "A flared polka-dot dress adds volume below to balance the shoulders." },
+  { id: "date", name: "Date Night", vibe: "Going out", live: "dress-87", items: ["dress-87", "heels-7443"], suits: ["rectangle", "inverted-triangle"], why: "A defined waist creates curves; black heels lengthen the leg." },
+  { id: "cottage", name: "Cottagecore", vibe: "Soft", live: "dress-33", items: ["dress-33", "heels-7454"], suits: ["triangle", "rectangle"], why: "A sweetheart floral draws the eye up; nude heels elongate." },
 ];
 
 export const lookPrice = (l: Look) => l.items.reduce((sum, id) => sum + (pieceById.get(id)?.price ?? 0), 0);
