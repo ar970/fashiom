@@ -2,7 +2,7 @@
 // Archit's feature: body scan -> clothing suggestions -> live AR try-on.
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { PoseLandmarker } from "@mediapipe/tasks-vision";
-import { catalog, recommend, type Garment } from "./data/catalog";
+import { catalog, IMAGE_CREDIT, recommend, type Garment } from "./data/catalog";
 import {
   buildProfile,
   fullBodyVisible,
@@ -12,7 +12,7 @@ import {
   type BodyProfile,
   type ScanSample,
 } from "./lib/body";
-import { drawGarment, drawSkeleton, mannequin, upperBodyVisible } from "./lib/garments";
+import { drawGarment, drawSkeleton, preloadGarments, upperBodyVisible } from "./lib/garments";
 import { loadPoseLandmarker, toPixels, type Point } from "./lib/pose";
 
 type Step = "details" | "scan" | "results" | "tryon";
@@ -58,6 +58,7 @@ export default function FitStudio() {
   // Warm up the model while the user types their details.
   useEffect(() => {
     loadPoseLandmarker().catch(() => {});
+    preloadGarments(catalog);
   }, []);
 
   const cameraOn = step === "scan" || step === "tryon";
@@ -112,6 +113,8 @@ export default function FitStudio() {
     let landmarker: PoseLandmarker | null = null;
     let lastTime = -1;
     let lastInFrame: boolean | null = null;
+    let lastPoints: Point[] | null = null;
+    let lastSampleTime = -1;
 
     loadPoseLandmarker()
       .then((l) => {
@@ -133,26 +136,32 @@ export default function FitStudio() {
       const ctx = canvas.getContext("2d");
       if (!ctx) return;
 
-      // Mirror everything so it feels like a mirror.
+      // Mirror the video so it feels like a mirror; overlays are drawn unmirrored
+      // in screen space so text on clothes reads correctly.
       ctx.setTransform(-1, 0, 0, 1, vw, 0);
       ctx.drawImage(video, 0, 0, vw, vh);
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
 
-      if (!landmarker || video.currentTime === lastTime) return;
-      lastTime = video.currentTime;
-
-      let points: Point[] | null = null;
-      try {
-        const res = landmarker.detectForVideo(video, performance.now());
-        if (res.landmarks[0]) points = toPixels(res.landmarks[0], vw, vh);
-      } catch {
-        return;
+      if (!landmarker) return;
+      if (video.currentTime !== lastTime) {
+        lastTime = video.currentTime;
+        try {
+          const res = landmarker.detectForVideo(video, performance.now());
+          lastPoints = res.landmarks[0]
+            ? toPixels(res.landmarks[0], vw, vh).map((pt) => ({ ...pt, x: vw - pt.x }))
+            : null;
+        } catch {
+          return;
+        }
       }
+      const points = lastPoints;
 
       const current = stepRef.current;
       if (current === "scan") {
         const visible = !!points && fullBodyVisible(points, vw, vh);
         if (points) drawSkeleton(ctx, points, visible ? ACCENT : "rgba(255,255,255,0.7)");
-        if (visible && points) {
+        if (visible && points && lastSampleTime !== lastTime) {
+          lastSampleTime = lastTime;
           samplesRef.current.push(sampleFrom(points));
           const n = samplesRef.current.length;
           setScanStatus("measuring");
@@ -161,7 +170,7 @@ export default function FitStudio() {
             stopped = true;
             finishScan(samplesRef.current);
           }
-        } else {
+        } else if (!visible) {
           setScanStatus("step-back");
         }
       } else if (current === "tryon") {
@@ -454,6 +463,7 @@ function Results({ profile, onTryOn, onRescan }: { profile: BodyProfile; onTryOn
             </div>
           </>
         )}
+        <p className="mt-10 text-xs text-neutral-600">{IMAGE_CREDIT}</p>
       </section>
     </main>
   );
@@ -497,16 +507,14 @@ function GarmentCard({
 }
 
 function GarmentThumb({ garment, size }: { garment: Garment; size: number }) {
-  const ref = useRef<HTMLCanvasElement>(null);
-  useEffect(() => {
-    const c = ref.current;
-    const ctx = c?.getContext("2d");
-    if (!c || !ctx) return;
-    const scale = 2;
-    c.width = size * scale;
-    c.height = size * scale * 1.2;
-    ctx.clearRect(0, 0, c.width, c.height);
-    drawGarment(ctx, mannequin(c.width, c.height, garment.type), garment);
-  }, [garment, size]);
-  return <canvas ref={ref} style={{ width: size, height: size * 1.2 }} />;
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src={garment.image}
+      alt={garment.name}
+      loading="lazy"
+      className="object-contain drop-shadow-[0_8px_16px_rgba(0,0,0,0.5)]"
+      style={{ width: size, height: size * 1.2 }}
+    />
+  );
 }
