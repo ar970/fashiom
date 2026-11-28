@@ -11,11 +11,11 @@ import { LM, dist, mid, type Point } from "./pose";
 
 // ---- Fit tuning ----
 /** Garment shoulder-seam width relative to the distance between shoulder landmarks. */
-const WIDTH_FACTOR = 1.12;
+const WIDTH_FACTOR = 1.0;
 /** How far above the shoulder joints the seams sit, in shoulder widths. */
 const SHOULDER_LIFT = 0.03;
 /** Real hip width relative to the hip landmarks, plus a little ease. */
-const HIP_FACTOR = 1.55;
+const HIP_FACTOR = 1.4;
 /** Strength of the camera's light and folds showing through the fabric (0..1). */
 const SHADING = 0.32;
 /** How far clothes may extend past the body outline, in shoulder widths. */
@@ -185,7 +185,7 @@ export class TryOnRenderer {
     const torsoLen = hipsOk ? dist(mid(shL, shR), mid(hpL, hpR)) : S * 1.4;
     // When someone stands at an angle their shoulders look narrow: never size the
     // garment smaller than the torso suggests (the body outline trims any excess).
-    const seamW = Math.max(S * WIDTH_FACTOR, torsoLen * 0.78);
+    const seamW = Math.max(S * WIDTH_FACTOR, torsoLen * 0.66);
     const k = seamW / (sR.x - sL.x);
     const C = add(mid(shL, shR), mul(n, -SHOULDER_LIFT * seamW));
     const TL = add(C, mul(u, -seamW / 2));
@@ -203,8 +203,8 @@ export class TryOnRenderer {
     const hemScale = hemW / naturalHemW;
     // Tops should at least reach just past the hips; long items keep their length.
     const naturalLen = (hL.y - sy * H) * k;
-    const minLen = torsoLen * (g.kind === "dress" ? 1.0 : 1.12);
-    const lengthPx = Math.min(Math.max(naturalLen, minLen), torsoLen * (g.kind === "dress" ? 3 : 1.4));
+    const minLen = torsoLen * (g.kind === "dress" ? 1.0 : 1.0);
+    const lengthPx = Math.min(Math.max(naturalLen, minLen), torsoLen * (g.kind === "dress" ? 3 : 1.22));
     const hemOffset = ((hL.x + hR.x) / 2 - sMid.x) * k * hemScale;
     const hemC = add(add(C, mul(down, lengthPx)), mul(rightDir, hemOffset));
     const BL = add(hemC, mul(rightDir, -hemW / 2));
