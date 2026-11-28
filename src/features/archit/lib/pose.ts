@@ -28,28 +28,38 @@ export const LM = {
 
 let landmarkerPromise: Promise<PoseLandmarker> | null = null;
 
+let cpuPromise: Promise<PoseLandmarker> | null = null;
+
+async function create(delegate: "GPU" | "CPU"): Promise<PoseLandmarker> {
+  const { FilesetResolver, PoseLandmarker } = await import("@mediapipe/tasks-vision");
+  const fileset = await FilesetResolver.forVisionTasks("/archit/mediapipe");
+  return PoseLandmarker.createFromOptions(fileset, {
+    baseOptions: { modelAssetPath: "/archit/mediapipe/pose_landmarker_full.task", delegate },
+    runningMode: "VIDEO",
+    numPoses: 1,
+    outputSegmentationMasks: true,
+  });
+}
+
 export function loadPoseLandmarker(): Promise<PoseLandmarker> {
   if (!landmarkerPromise) {
-    landmarkerPromise = (async () => {
-      const { FilesetResolver, PoseLandmarker } = await import("@mediapipe/tasks-vision");
-      const fileset = await FilesetResolver.forVisionTasks("/archit/mediapipe");
-      const make = (delegate: "GPU" | "CPU") =>
-        PoseLandmarker.createFromOptions(fileset, {
-          baseOptions: { modelAssetPath: "/archit/mediapipe/pose_landmarker_full.task", delegate },
-          runningMode: "VIDEO",
-          numPoses: 1,
-        });
-      try {
-        return await make("GPU");
-      } catch {
-        return await make("CPU");
-      }
-    })();
+    landmarkerPromise = create("GPU").catch(() => loadCpuPoseLandmarker());
     landmarkerPromise.catch(() => {
       landmarkerPromise = null; // allow retry
     });
   }
   return landmarkerPromise;
+}
+
+/** CPU version: slower, but its body masks can always be read (some GPUs return blank masks). */
+export function loadCpuPoseLandmarker(): Promise<PoseLandmarker> {
+  if (!cpuPromise) {
+    cpuPromise = create("CPU");
+    cpuPromise.catch(() => {
+      cpuPromise = null;
+    });
+  }
+  return cpuPromise;
 }
 
 /** Convert normalized landmarks (0..1) to pixel points for a frame of size w x h. */

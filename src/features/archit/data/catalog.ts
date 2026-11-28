@@ -61,12 +61,17 @@ export const catalog: Garment[] = items.map(({ file, shoulders, ...rest }) => ({
   shoulders: shoulders ?? DEFAULT_SHOULDERS[rest.kind],
 }));
 
-/** Best matches first, then the rest. */
+/** Top matches for a shape (an item's first-listed shapes count most), then the rest. */
 export function recommend(shape: BodyShape): { best: Garment[]; more: Garment[] } {
-  return {
-    best: catalog.filter((g) => g.suits.includes(shape)),
-    more: catalog.filter((g) => !g.suits.includes(shape)),
+  const score = (g: Garment) => {
+    const i = g.suits.indexOf(shape);
+    return i < 0 ? 0 : 3 - Math.min(i, 2);
   };
+  const best = catalog
+    .filter((g) => score(g) > 0)
+    .sort((a, b) => score(b) - score(a))
+    .slice(0, 8);
+  return { best, more: catalog.filter((g) => !best.includes(g)) };
 }
 
 export const IMAGE_CREDIT = "Clothing images: pngimg.com (CC BY-NC 4.0)";
