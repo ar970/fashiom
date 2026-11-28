@@ -1,5 +1,5 @@
-import ArchitHome from "@/features/archit/ArchitHome";
+import FitStudio from "@/features/archit/FitStudio";
 
 export default function Page() {
-  return <ArchitHome />;
+  return <FitStudio />;
 }
